@@ -40,7 +40,6 @@ private struct VisualEffectBlur: NSViewRepresentable {
         view.material = material
         view.blendingMode = blendingMode
         view.state = .active
-        view.appearance = NSAppearance(named: .darkAqua)
         return view
     }
 
@@ -55,37 +54,39 @@ private struct HUDContentView: View {
     private let segments = 16
 
     var body: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 13) {
             Image(systemName: model.symbolName)
-                .font(.system(size: 16, weight: .semibold))
-                .foregroundStyle(model.isMuted && model.kind == .volume ? Color.white.opacity(0.55) : Color.white)
-                .frame(width: 22, height: 22)
+                .font(.system(size: 18, weight: .semibold))
+                .foregroundStyle(model.isMuted && model.kind == .volume ? Color.white.opacity(0.6) : Color.white)
+                .shadow(color: Color.black.opacity(0.28), radius: 2, y: 1)
+                .frame(width: 24, height: 24)
 
-            HStack(spacing: 2.5) {
+            HStack(spacing: 3) {
                 let exactFilled = (model.isMuted && model.kind == .volume) ? 0.0 : model.level * Double(segments)
                 ForEach(0..<segments, id: \.self) { index in
                     let fillFraction = min(max(exactFilled - Double(index), 0.0), 1.0)
                     GeometryReader { geo in
                         ZStack(alignment: .leading) {
-                            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
-                                .fill(Color.white.opacity(0.24))
+                            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                .fill(Color.white.opacity(0.28))
                             if fillFraction > 0 {
-                                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                                RoundedRectangle(cornerRadius: 2, style: .continuous)
                                     .fill(Color.white)
                                     .frame(width: geo.size.width * fillFraction)
                             }
                         }
                     }
-                    .frame(height: 4.5)
+                    .frame(height: 5.5)
                 }
             }
+            .shadow(color: Color.black.opacity(0.22), radius: 1.5, y: 0.5)
         }
-        .padding(.horizontal, 16)
-        .frame(width: 272, height: 42)
+        .padding(.horizontal, 18)
+        .frame(width: 280, height: 52)
         .background(
             ZStack {
-                VisualEffectBlur(material: .hudWindow, blendingMode: .behindWindow)
-                Color.black.opacity(0.18)
+                VisualEffectBlur(material: .underWindowBackground, blendingMode: .behindWindow)
+                Color.white.opacity(0.06)
             }
         )
         .clipShape(Capsule())
@@ -93,11 +94,15 @@ private struct HUDContentView: View {
             Capsule()
                 .strokeBorder(
                     LinearGradient(
-                        colors: [Color.white.opacity(0.45), Color.white.opacity(0.14)],
+                        colors: [
+                            Color.white.opacity(0.60),
+                            Color.white.opacity(0.14),
+                            Color.white.opacity(0.30)
+                        ],
                         startPoint: .top,
                         endPoint: .bottom
                     ),
-                    lineWidth: 1
+                    lineWidth: 1.1
                 )
         )
     }
@@ -165,7 +170,7 @@ public final class HUDWindowController {
             return panel
         }
 
-        let size = NSSize(width: 272, height: 42)
+        let size = NSSize(width: 280, height: 52)
         let newPanel = NSPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
