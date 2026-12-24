@@ -7,7 +7,7 @@ struct TrackpadVisualizerView: View {
     let edgeWidthRatio: Double
     let isEnabled: Bool
     let activeTouches: [TouchSample]
-    let gestureState: GestureState
+    let gestureState: EdgeGestureCore.GestureState
     let brightnessLevel: Double
     let volumeLevel: Double
 
