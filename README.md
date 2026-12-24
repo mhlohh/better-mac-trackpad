@@ -14,7 +14,15 @@ A lightweight native macOS menu bar utility for **Apple Silicon MacBooks** that 
 - **macOS 13 Ventura** or later
 - Xcode Command Line Tools (`xcode-select --install`) if building locally
 
-## Build & Install
+## Install
+
+### Homebrew (Apple Silicon)
+
+```bash
+brew install --cask mhlohh/tap/better-mac-trackpad
+```
+
+### Build from Source
 
 ```bash
 # Run unit tests
@@ -27,7 +35,7 @@ make app
 make install
 ```
 
-Or download the pre-built `BetterMacTrackpad-arm64.zip` artifact from the **Build macOS (Apple Silicon)** GitHub Actions workflow.
+Or download `BetterMacTrackpad-arm64.dmg` from the [GitHub Releases](https://github.com/mhlohh/better-mac-trackpad/releases) page once the macOS workflow completes.
 
 ### First Launch (Ad-hoc Signed App)
 
