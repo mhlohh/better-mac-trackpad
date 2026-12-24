@@ -46,6 +46,15 @@ public final class CursorSuppressor {
         lock.lock()
         isEnabled = enabled
         lock.unlock()
+        if !enabled {
+            setCursorFrozen(false)
+        }
+    }
+
+    /// Directly disassociates/re-associates hardware trackpad delta from cursor position.
+    /// Works even before Accessibility is granted and prevents deadzone cursor drift.
+    public func setCursorFrozen(_ frozen: Bool) {
+        CGAssociateMouseAndMouseCursorPosition(boolean_t(frozen ? 0 : 1))
     }
 
     @discardableResult
@@ -142,6 +151,8 @@ public final class CursorSuppressor {
     }
 
     public func stop() {
+        setCursorFrozen(false)
+
         lock.lock()
         let loop = runLoop
         isRunning = false

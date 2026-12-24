@@ -43,6 +43,13 @@ public final class EdgeGestureEngine: @unchecked Sendable {
         return _state.isSliding
     }
 
+    /// True while a finger is either armed in an edge zone or actively sliding.
+    public var isEdgeActive: Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        return _state.activeZone.isEdge
+    }
+
     /// Updates settings. If disabled mid-gesture, emits termination events and resets to `.idle`.
     @discardableResult
     public func updateSettings(_ newSettings: EdgeSettings) -> [EdgeGestureEvent] {

@@ -4,7 +4,7 @@ import EdgeGestureCore
 import Foundation
 
 /// Main coordinator connecting `MultitouchEngine`, `EdgeGestureEngine`, `CursorSuppressor`,
-/// system volume/brightness controllers, haptics, HUD, and the menu bar popover UI.
+/// native/direct volume & brightness controllers, Force Touch `MTActuator` haptics, HUD, and popover UI.
 @MainActor
 public final class AppController: ObservableObject {
     @Published public var settings: EdgeSettings
@@ -23,14 +23,19 @@ public final class AppController: ObservableObject {
     private let cursorSuppressor: CursorSuppressor
     private let volumeController = VolumeController()
     private let brightnessController = BrightnessController()
+    private let nativeMediaKeys = NativeMediaKeyController()
     private let hapticsController = HapticsController()
     private let hudController = HUDWindowController()
     private let launchAtLoginManager = LaunchAtLoginManager()
 
-    private var volumeDetents = HapticDetentTracker(stepCount: 16)
-    private var brightnessDetents = HapticDetentTracker(stepCount: 16)
+    private var volumeDetents = HapticDetentTracker(stepCount: 32)
+    private var brightnessDetents = HapticDetentTracker(stepCount: 32)
+    private var volumeAccumulator: Double = 0
+    private var brightnessAccumulator: Double = 0
     private var refreshTimer: Timer?
     private var isStarted = false
+
+    private static let quarterStep: Double = 1.0 / 64.0
 
     public init() {
         let loaded = settingsStore.load()
@@ -38,7 +43,7 @@ public final class AppController: ObservableObject {
         self.settings = loaded
         self.gestureEngine = engine
         self.cursorSuppressor = CursorSuppressor(shouldSuppress: { [weak engine] in
-            engine?.isSliding ?? false
+            engine?.isEdgeActive ?? false
         })
         self.trackpadDiagnostics = multitouchEngine.diagnostics
         self.audioStatus = volumeController.status()
@@ -152,13 +157,20 @@ public final class AppController: ObservableObject {
             switch event {
             case .stateChanged(let newState):
                 gestureState = newState
+                if settings.suppressCursor && settings.isEnabled {
+                    cursorSuppressor.setCursorFrozen(newState.activeZone.isEdge)
+                } else {
+                    cursorSuppressor.setCursorFrozen(false)
+                }
 
             case .began(let zone):
                 switch zone {
                 case .right:
+                    volumeAccumulator = 0
                     audioStatus = volumeController.status()
                     volumeDetents.reset(initialValue: audioStatus.volume)
                 case .left:
+                    brightnessAccumulator = 0
                     brightnessStatus = brightnessController.status()
                     brightnessDetents.reset(initialValue: brightnessStatus.brightness)
                 case .none:
@@ -168,48 +180,106 @@ public final class AppController: ObservableObject {
             case .changed(let zone, let delta, _):
                 switch zone {
                 case .right:
-                    if let updated = volumeController.adjust(by: delta) {
-                        let muted = volumeController.isMuted()
-                        audioStatus = AudioDeviceStatus(
-                            name: audioStatus.name,
-                            isControllable: true,
-                            volume: updated,
-                            isMuted: muted
-                        )
-                        if settings.hudEnabled {
-                            hudController.show(kind: .volume, level: updated, isMuted: muted)
-                        }
-                        if let cue = volumeDetents.update(value: updated) {
-                            hapticsController.trigger(cue, enabled: settings.hapticsEnabled)
-                        }
-                    } else if settings.hudEnabled {
-                        noticeMessage = "Current audio output (\(audioStatus.name)) doesn't support volume control."
-                    }
-
+                    handleVolumeDelta(delta)
                 case .left:
-                    if let updated = brightnessController.adjust(by: delta) {
-                        brightnessStatus = DisplayBrightnessStatus(
-                            isAvailable: true,
-                            brightness: updated,
-                            reason: nil
-                        )
-                        if settings.hudEnabled {
-                            hudController.show(kind: .brightness, level: updated)
-                        }
-                        if let cue = brightnessDetents.update(value: updated) {
-                            hapticsController.trigger(cue, enabled: settings.hapticsEnabled)
-                        }
-                    } else {
-                        noticeMessage = brightnessStatus.reason ?? "Built-in display brightness unavailable."
-                    }
-
+                    handleBrightnessDelta(delta)
                 case .none:
                     break
                 }
 
             case .ended, .cancelled:
-                break
+                volumeAccumulator = 0
+                brightnessAccumulator = 0
+                cursorSuppressor.setCursorFrozen(false)
             }
+        }
+    }
+
+    private func handleVolumeDelta(_ delta: Double) {
+        // Prefer native macOS media key quarter-steps (triggers real macOS volume & native HUD).
+        if accessibilityTrusted && settings.hudEnabled {
+            volumeAccumulator += delta
+            let steps = Int((volumeAccumulator / Self.quarterStep).rounded(.towardZero))
+            if steps != 0 {
+                volumeAccumulator -= Double(steps) * Self.quarterStep
+                if nativeMediaKeys.adjustVolume(steps: steps) {
+                    let current = volumeController.currentVolume() ?? audioStatus.volume
+                    let muted = volumeController.isMuted()
+                    audioStatus = AudioDeviceStatus(
+                        name: audioStatus.name,
+                        isControllable: true,
+                        volume: current,
+                        isMuted: muted
+                    )
+                    if let cue = volumeDetents.update(value: current) {
+                        hapticsController.trigger(cue, enabled: settings.hapticsEnabled)
+                    }
+                    return
+                }
+            } else {
+                return
+            }
+        }
+
+        // Fallback when Accessibility isn't granted or HUD is disabled: direct Core Audio.
+        if let updated = volumeController.adjust(by: delta) {
+            let muted = volumeController.isMuted()
+            audioStatus = AudioDeviceStatus(
+                name: audioStatus.name,
+                isControllable: true,
+                volume: updated,
+                isMuted: muted
+            )
+            if settings.hudEnabled {
+                hudController.show(kind: .volume, level: updated, isMuted: muted)
+            }
+            if let cue = volumeDetents.update(value: updated) {
+                hapticsController.trigger(cue, enabled: settings.hapticsEnabled)
+            }
+        } else if settings.hudEnabled {
+            noticeMessage = "Current audio output (\(audioStatus.name)) doesn't support volume control."
+        }
+    }
+
+    private func handleBrightnessDelta(_ delta: Double) {
+        // Prefer native macOS media key quarter-steps (triggers real macOS brightness & native HUD).
+        if accessibilityTrusted && settings.hudEnabled {
+            brightnessAccumulator += delta
+            let steps = Int((brightnessAccumulator / Self.quarterStep).rounded(.towardZero))
+            if steps != 0 {
+                brightnessAccumulator -= Double(steps) * Self.quarterStep
+                if nativeMediaKeys.adjustBrightness(steps: steps) {
+                    let current = brightnessController.currentBrightness() ?? brightnessStatus.brightness
+                    brightnessStatus = DisplayBrightnessStatus(
+                        isAvailable: true,
+                        brightness: current,
+                        reason: nil
+                    )
+                    if let cue = brightnessDetents.update(value: current) {
+                        hapticsController.trigger(cue, enabled: settings.hapticsEnabled)
+                    }
+                    return
+                }
+            } else {
+                return
+            }
+        }
+
+        // Fallback when Accessibility isn't granted or HUD is disabled: direct DisplayServices.
+        if let updated = brightnessController.adjust(by: delta) {
+            brightnessStatus = DisplayBrightnessStatus(
+                isAvailable: true,
+                brightness: updated,
+                reason: nil
+            )
+            if settings.hudEnabled {
+                hudController.show(kind: .brightness, level: updated)
+            }
+            if let cue = brightnessDetents.update(value: updated) {
+                hapticsController.trigger(cue, enabled: settings.hapticsEnabled)
+            }
+        } else {
+            noticeMessage = brightnessStatus.reason ?? "Built-in display brightness unavailable."
         }
     }
 }
