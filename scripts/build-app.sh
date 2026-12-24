@@ -1,0 +1,81 @@
+#!/usr/bin/env bash
+set -euo pipefail
+
+APP_NAME="BetterMacTrackpad"
+BUNDLE_ID="com.mhlohh.BetterMacTrackpad"
+VERSION="${APP_VERSION:-1.0.0}"
+BUILD_NUMBER="${BUILD_NUMBER:-1}"
+ARCH="${BUILD_ARCH:-arm64}"
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+DIST_DIR="${ROOT_DIR}/dist"
+APP_BUNDLE="${DIST_DIR}/${APP_NAME}.app"
+CONTENTS_DIR="${APP_BUNDLE}/Contents"
+MACOS_DIR="${CONTENTS_DIR}/MacOS"
+RESOURCES_DIR="${CONTENTS_DIR}/Resources"
+
+echo "Building ${APP_NAME} (${ARCH}, release)..."
+swift build --package-path "${ROOT_DIR}" -c release --arch "${ARCH}"
+
+BIN_PATH="$(swift build --package-path "${ROOT_DIR}" -c release --arch "${ARCH}" --show-bin-path)/${APP_NAME}"
+if [[ ! -x "${BIN_PATH}" ]]; then
+    echo "Error: compiled binary not found at ${BIN_PATH}" >&2
+    exit 1
+fi
+
+echo "Assembling app bundle at ${APP_BUNDLE}..."
+rm -rf "${APP_BUNDLE}"
+mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
+
+cp "${BIN_PATH}" "${MACOS_DIR}/${APP_NAME}"
+chmod +x "${MACOS_DIR}/${APP_NAME}"
+
+cat > "${CONTENTS_DIR}/Info.plist" <<EOF
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+    <key>CFBundleDevelopmentRegion</key>
+    <string>en</string>
+    <key>CFBundleExecutable</key>
+    <string>${APP_NAME}</string>
+    <key>CFBundleIdentifier</key>
+    <string>${BUNDLE_ID}</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleName</key>
+    <string>${APP_NAME}</string>
+    <key>CFBundleDisplayName</key>
+    <string>BetterMacTrackpad</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleShortVersionString</key>
+    <string>${VERSION}</string>
+    <key>CFBundleVersion</key>
+    <string>${BUILD_NUMBER}</string>
+    <key>LSMinimumSystemVersion</key>
+    <string>13.0</string>
+    <key>LSUIElement</key>
+    <true/>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <key>NSHumanReadableCopyright</key>
+    <string>Copyright © 2026 mhlohh. MIT License.</string>
+    <key>NSAccessibilityUsageDescription</key>
+    <string>BetterMacTrackpad uses Accessibility access to freeze the cursor while you slide along the left or right edge of your trackpad.</string>
+</dict>
+</plist>
+EOF
+
+echo "Ad-hoc signing ${APP_BUNDLE}..."
+codesign --force --deep --sign - "${APP_BUNDLE}"
+codesign --verify --deep --strict "${APP_BUNDLE}"
+
+if [[ "${CREATE_ZIP:-0}" == "1" ]]; then
+    ZIP_PATH="${DIST_DIR}/${APP_NAME}-${ARCH}.zip"
+    rm -f "${ZIP_PATH}"
+    (cd "${DIST_DIR}" && ditto -c -k --sequesterRsrc --keepParent "${APP_NAME}.app" "${ZIP_PATH}")
+    echo "Created release archive at ${ZIP_PATH}"
+fi
+
+echo "Done: ${APP_BUNDLE}"

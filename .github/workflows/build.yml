@@ -1,0 +1,43 @@
+name: Build macOS (Apple Silicon)
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+jobs:
+  build-and-test:
+    runs-on: macos-15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Show Swift toolchain
+        run: |
+          uname -m
+          swift --version
+
+      - name: Run EdgeGestureCore unit tests
+        run: swift test --enable-code-coverage
+
+      - name: Build and package BetterMacTrackpad.app (arm64)
+        env:
+          CREATE_ZIP: "1"
+          BUILD_ARCH: "arm64"
+        run: |
+          chmod +x scripts/build-app.sh
+          ./scripts/build-app.sh
+
+      - name: Verify app bundle & CLI help flag
+        run: |
+          codesign --verify --deep --strict dist/BetterMacTrackpad.app
+          dist/BetterMacTrackpad.app/Contents/MacOS/BetterMacTrackpad --help
+
+      - name: Upload Apple Silicon app artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BetterMacTrackpad-arm64
+          path: dist/BetterMacTrackpad-arm64.zip
+          if-no-files-found: error
