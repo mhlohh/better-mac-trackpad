@@ -70,6 +70,10 @@ public final class AppController: ObservableObject {
 
         cursorSuppressor.setEnabled(settings.isEnabled && settings.suppressCursor)
         _ = multitouchEngine.start()
+
+        if !CursorSuppressor.isAccessibilityTrusted(prompt: false) {
+            _ = CursorSuppressor.isAccessibilityTrusted(prompt: true)
+        }
         if settings.suppressCursor {
             _ = cursorSuppressor.start()
         }
@@ -196,8 +200,8 @@ public final class AppController: ObservableObject {
     }
 
     private func handleVolumeDelta(_ delta: Double) {
-        // Prefer native macOS media key quarter-steps (triggers real macOS volume & native HUD).
-        if accessibilityTrusted && settings.hudEnabled {
+        // Native macOS media key quarter-steps (triggers real macOS volume & MacBook's native HUD).
+        if accessibilityTrusted {
             volumeAccumulator += delta
             let steps = Int((volumeAccumulator / Self.quarterStep).rounded(.towardZero))
             if steps != 0 {
@@ -221,7 +225,7 @@ public final class AppController: ObservableObject {
             }
         }
 
-        // Fallback when Accessibility isn't granted or HUD is disabled: direct Core Audio.
+        // Without Accessibility, still adjust volume directly (macOS native HUD requires Accessibility).
         if let updated = volumeController.adjust(by: delta) {
             let muted = volumeController.isMuted()
             audioStatus = AudioDeviceStatus(
@@ -230,20 +234,20 @@ public final class AppController: ObservableObject {
                 volume: updated,
                 isMuted: muted
             )
-            if settings.hudEnabled {
-                hudController.show(kind: .volume, level: updated, isMuted: muted)
+            if settings.hudEnabled && !accessibilityTrusted {
+                noticeMessage = "Grant Accessibility to show the native macOS HUD."
             }
             if let cue = volumeDetents.update(value: updated) {
                 hapticsController.trigger(cue, enabled: settings.hapticsEnabled)
             }
-        } else if settings.hudEnabled {
+        } else {
             noticeMessage = "Current audio output (\(audioStatus.name)) doesn't support volume control."
         }
     }
 
     private func handleBrightnessDelta(_ delta: Double) {
-        // Prefer native macOS media key quarter-steps (triggers real macOS brightness & native HUD).
-        if accessibilityTrusted && settings.hudEnabled {
+        // Native macOS media key quarter-steps (triggers real macOS brightness & MacBook's native HUD).
+        if accessibilityTrusted {
             brightnessAccumulator += delta
             let steps = Int((brightnessAccumulator / Self.quarterStep).rounded(.towardZero))
             if steps != 0 {
@@ -265,15 +269,15 @@ public final class AppController: ObservableObject {
             }
         }
 
-        // Fallback when Accessibility isn't granted or HUD is disabled: direct DisplayServices.
+        // Without Accessibility, still adjust brightness directly (macOS native HUD requires Accessibility).
         if let updated = brightnessController.adjust(by: delta) {
             brightnessStatus = DisplayBrightnessStatus(
                 isAvailable: true,
                 brightness: updated,
                 reason: nil
             )
-            if settings.hudEnabled {
-                hudController.show(kind: .brightness, level: updated)
+            if settings.hudEnabled && !accessibilityTrusted {
+                noticeMessage = "Grant Accessibility to show the native macOS HUD."
             }
             if let cue = brightnessDetents.update(value: updated) {
                 hapticsController.trigger(cue, enabled: settings.hapticsEnabled)

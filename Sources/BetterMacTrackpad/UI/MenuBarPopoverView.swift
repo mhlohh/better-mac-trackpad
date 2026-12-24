@@ -134,12 +134,12 @@ struct MenuBarPopoverView: View {
                 )
             )
 
-            if controller.settings.suppressCursor && !controller.accessibilityTrusted {
+            if !controller.accessibilityTrusted {
                 HStack(spacing: 8) {
                     Image(systemName: "hand.raised.fill")
                         .font(.system(size: 11))
                         .foregroundStyle(.orange)
-                    Text("Accessibility needed to freeze cursor.")
+                    Text("Accessibility needed for native HUD & cursor freeze.")
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                     Spacer()

@@ -43,10 +43,9 @@ public final class NativeMediaKeyController {
     }
 
     private func postKey(key: Int32, isDown: Bool) -> Bool {
-        let keyFlags: UInt = isDown ? 0xA00 : 0xB00
-        let modifierRaw = keyFlags | NSEvent.ModifierFlags([.shift, .option]).rawValue
-        let flags = NSEvent.ModifierFlags(rawValue: modifierRaw)
-        let data1 = Int((key << 16) | Int32(keyFlags))
+        let keyState: Int32 = isDown ? 0xA00 : 0xB00
+        let flags = NSEvent.ModifierFlags(rawValue: UInt(keyState))
+        let data1 = Int((key << 16) | keyState)
 
         guard let event = NSEvent.otherEvent(
             with: .systemDefined,
@@ -62,6 +61,8 @@ public final class NativeMediaKeyController {
             return false
         }
 
+        // Shift + Option triggers macOS's smooth 1/64 quarter-step native HUD adjustment.
+        cgEvent.flags = [.maskShift, .maskAlternate]
         cgEvent.post(tap: .cghidEventTap)
         return true
     }
