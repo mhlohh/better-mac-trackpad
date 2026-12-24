@@ -22,6 +22,7 @@ public final class BrightnessController {
     private var handle: UnsafeMutableRawPointer?
     private var fnGetBrightness: GetBrightnessFn?
     private var fnSetBrightness: SetBrightnessFn?
+    private var cachedBuiltInID: CGDirectDisplayID?
 
     public init() {
         loadFramework()
@@ -49,6 +50,7 @@ public final class BrightnessController {
             )
         }
         guard let value = readBrightness(on: displayID) else {
+            cachedBuiltInID = nil
             return DisplayBrightnessStatus(
                 isAvailable: false,
                 brightness: 0,
@@ -61,6 +63,7 @@ public final class BrightnessController {
     public func currentBrightness() -> Double? {
         guard let displayID = builtInDisplayID(),
               let value = readBrightness(on: displayID) else {
+            cachedBuiltInID = nil
             return nil
         }
         return Double(value)
@@ -72,10 +75,24 @@ public final class BrightnessController {
     public func adjust(by delta: Double) -> Double? {
         guard let displayID = builtInDisplayID(),
               let current = readBrightness(on: displayID) else {
+            cachedBuiltInID = nil
             return nil
         }
         let target = Float(EdgeSettings.clamp(Double(current) + delta, min: 0.0, max: 1.0))
         guard setBrightness(target, on: displayID) else {
+            cachedBuiltInID = nil
+            return nil
+        }
+        return Double(target)
+    }
+
+    /// Fast-path write when the caller already tracks the current brightness during a slide.
+    @discardableResult
+    public func setBrightnessFast(_ value: Double) -> Double? {
+        guard let displayID = builtInDisplayID() else { return nil }
+        let target = Float(EdgeSettings.clamp(value, min: 0.0, max: 1.0))
+        guard setBrightness(target, on: displayID) else {
+            cachedBuiltInID = nil
             return nil
         }
         return Double(target)
@@ -102,6 +119,9 @@ public final class BrightnessController {
     }
 
     private func builtInDisplayID() -> CGDirectDisplayID? {
+        if let cachedBuiltInID, CGDisplayIsBuiltin(cachedBuiltInID) != 0 {
+            return cachedBuiltInID
+        }
         var displayIDs = [CGDirectDisplayID](repeating: 0, count: 16)
         var displayCount: UInt32 = 0
         let err = CGGetActiveDisplayList(UInt32(displayIDs.count), &displayIDs, &displayCount)
@@ -110,6 +130,7 @@ public final class BrightnessController {
         for index in 0..<Int(displayCount) {
             let id = displayIDs[index]
             if CGDisplayIsBuiltin(id) != 0 {
+                cachedBuiltInID = id
                 return id
             }
         }

@@ -30,6 +30,11 @@ public final class AppController: ObservableObject {
 
     private var volumeDetents = HapticDetentTracker(stepCount: 32)
     private var brightnessDetents = HapticDetentTracker(stepCount: 32)
+    private var pendingVolumeDelta: Double = 0
+    private var pendingBrightnessDelta: Double = 0
+    private var lastVolumeWriteTime: TimeInterval = 0
+    private var lastBrightnessWriteTime: TimeInterval = 0
+    private var cachedSlideBrightness: Double?
     private var refreshTimer: Timer?
     private var isStarted = false
     private let uiGateLock = NSLock()
@@ -106,10 +111,16 @@ public final class AppController: ObservableObject {
 
         refreshStatuses()
 
-        // Periodically refresh Accessibility & diagnostics while running (lightweight 2s poll).
-        refreshTimer = Timer.scheduledTimer(withTimeInterval: 2.0, repeats: true) { [weak self] _ in
+        // Refresh Accessibility & diagnostics only while popover is open or at a low 5s cadence.
+        refreshTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
-                self?.refreshStatuses()
+                guard let self else { return }
+                self.uiGateLock.lock()
+                let open = self._isPopoverVisible
+                self.uiGateLock.unlock()
+                if open || !self.accessibilityTrusted {
+                    self.refreshStatuses()
+                }
             }
         }
     }
@@ -183,10 +194,16 @@ public final class AppController: ObservableObject {
     private func handleGestureEvents(_ events: [EdgeGestureEvent]) {
         guard !events.isEmpty else { return }
 
+        uiGateLock.lock()
+        let popoverOpen = _isPopoverVisible
+        uiGateLock.unlock()
+
         for event in events {
             switch event {
             case .stateChanged(let newState):
-                gestureState = newState
+                if popoverOpen {
+                    gestureState = newState
+                }
                 if settings.suppressCursor && settings.isEnabled {
                     cursorSuppressor.setCursorFrozen(newState.activeZone.isEdge)
                 } else {
@@ -196,11 +213,16 @@ public final class AppController: ObservableObject {
             case .began(let zone):
                 switch zone {
                 case .right:
-                    audioStatus = volumeController.status()
-                    volumeDetents.reset(initialValue: audioStatus.volume)
+                    pendingVolumeDelta = 0
+                    lastVolumeWriteTime = 0
+                    let current = volumeController.currentVolume() ?? audioStatus.volume
+                    volumeDetents.reset(initialValue: current)
                 case .left:
-                    brightnessStatus = brightnessController.status()
-                    brightnessDetents.reset(initialValue: brightnessStatus.brightness)
+                    pendingBrightnessDelta = 0
+                    lastBrightnessWriteTime = 0
+                    let current = brightnessController.currentBrightness() ?? brightnessStatus.brightness
+                    cachedSlideBrightness = current
+                    brightnessDetents.reset(initialValue: current)
                 case .none:
                     break
                 }
@@ -208,53 +230,81 @@ public final class AppController: ObservableObject {
             case .changed(let zone, let delta, _):
                 switch zone {
                 case .right:
-                    handleVolumeDelta(delta)
+                    handleVolumeDelta(delta, popoverOpen: popoverOpen)
                 case .left:
-                    handleBrightnessDelta(delta)
+                    handleBrightnessDelta(delta, popoverOpen: popoverOpen)
                 case .none:
                     break
                 }
 
             case .ended, .cancelled:
+                pendingVolumeDelta = 0
+                pendingBrightnessDelta = 0
+                cachedSlideBrightness = nil
                 cursorSuppressor.setCursorFrozen(false)
             }
         }
     }
 
-    private func handleVolumeDelta(_ delta: Double) {
-        if let updated = volumeController.adjust(by: delta) {
+    private func handleVolumeDelta(_ delta: Double, popoverOpen: Bool) {
+        pendingVolumeDelta += delta
+        let now = ProcessInfo.processInfo.systemUptime
+        guard abs(pendingVolumeDelta) >= 0.004 && (now - lastVolumeWriteTime) >= 0.016 else {
+            return
+        }
+        let stepDelta = pendingVolumeDelta
+        pendingVolumeDelta = 0
+        lastVolumeWriteTime = now
+
+        if let updated = volumeController.adjust(by: stepDelta) {
             let muted = volumeController.isMuted()
-            audioStatus = AudioDeviceStatus(
-                name: audioStatus.name,
-                isControllable: true,
-                volume: updated,
-                isMuted: muted
-            )
+            if popoverOpen {
+                audioStatus = AudioDeviceStatus(
+                    name: audioStatus.name,
+                    isControllable: true,
+                    volume: updated,
+                    isMuted: muted
+                )
+            }
             if settings.hudEnabled {
                 hudController.show(kind: .volume, level: updated, isMuted: muted)
             }
             if let cue = volumeDetents.update(value: updated) {
                 hapticsController.trigger(cue, enabled: settings.hapticsEnabled)
             }
-        } else {
+        } else if popoverOpen {
             noticeMessage = "Current audio output (\(audioStatus.name)) doesn't support volume control."
         }
     }
 
-    private func handleBrightnessDelta(_ delta: Double) {
-        if let updated = brightnessController.adjust(by: delta) {
-            brightnessStatus = DisplayBrightnessStatus(
-                isAvailable: true,
-                brightness: updated,
-                reason: nil
-            )
+    private func handleBrightnessDelta(_ delta: Double, popoverOpen: Bool) {
+        pendingBrightnessDelta += delta
+        let now = ProcessInfo.processInfo.systemUptime
+        guard abs(pendingBrightnessDelta) >= 0.004 && (now - lastBrightnessWriteTime) >= 0.016 else {
+            return
+        }
+        let stepDelta = pendingBrightnessDelta
+        pendingBrightnessDelta = 0
+        lastBrightnessWriteTime = now
+
+        let base = cachedSlideBrightness ?? brightnessController.currentBrightness() ?? brightnessStatus.brightness
+        let target = EdgeSettings.clamp(base + stepDelta, min: 0.0, max: 1.0)
+        if let updated = brightnessController.setBrightnessFast(target) {
+            cachedSlideBrightness = updated
+            if popoverOpen {
+                brightnessStatus = DisplayBrightnessStatus(
+                    isAvailable: true,
+                    brightness: updated,
+                    reason: nil
+                )
+            }
             if settings.hudEnabled {
                 hudController.show(kind: .brightness, level: updated)
             }
             if let cue = brightnessDetents.update(value: updated) {
                 hapticsController.trigger(cue, enabled: settings.hapticsEnabled)
             }
-        } else {
+        } else if popoverOpen {
             noticeMessage = brightnessStatus.reason ?? "Built-in display brightness unavailable."
         }
     }
