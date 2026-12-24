@@ -30,15 +30,11 @@ mkdir -p "${MACOS_DIR}" "${RESOURCES_DIR}"
 cp "${BIN_PATH}" "${MACOS_DIR}/${APP_NAME}"
 chmod +x "${MACOS_DIR}/${APP_NAME}"
 
-# Copy SwiftPM resource bundle if present so Bundle.module resolves inside the .app
-BIN_DIR="$(dirname "${BIN_PATH}")"
-RESOURCE_BUNDLE="${BIN_DIR}/BetterMacTrackpad_BetterMacTrackpad.bundle"
-if [[ -d "${RESOURCE_BUNDLE}" ]]; then
-    cp -R "${RESOURCE_BUNDLE}" "${RESOURCES_DIR}/"
-fi
-
-# Generate macOS AppIcon.icns from AppIcon.png
+# Copy AppIcon.png and generate macOS AppIcon.icns in Contents/Resources/
 ICON_SRC="${ROOT_DIR}/Sources/BetterMacTrackpad/Resources/AppIcon.png"
+if [[ -f "${ICON_SRC}" ]]; then
+    cp "${ICON_SRC}" "${RESOURCES_DIR}/AppIcon.png"
+fi
 if [[ -f "${ICON_SRC}" ]] && command -v sips >/dev/null 2>&1 && command -v iconutil >/dev/null 2>&1; then
     ICONSET_DIR="${DIST_DIR}/AppIcon.iconset"
     rm -rf "${ICONSET_DIR}"

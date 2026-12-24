@@ -25,9 +25,6 @@ let package = Package(
             name: "BetterMacTrackpad",
             dependencies: ["EdgeGestureCore"],
             path: "Sources/BetterMacTrackpad",
-            resources: [
-                .process("Resources")
-            ],
             linkerSettings: [
                 .linkedFramework("AppKit"),
                 .linkedFramework("SwiftUI"),

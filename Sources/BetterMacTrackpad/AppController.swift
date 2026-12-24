@@ -115,14 +115,17 @@ public final class AppController: ObservableObject {
         refreshTimer = Timer.scheduledTimer(withTimeInterval: 5.0, repeats: true) { [weak self] _ in
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                self.uiGateLock.lock()
-                let open = self._isPopoverVisible
-                self.uiGateLock.unlock()
-                if open || !self.accessibilityTrusted {
+                if self.isPopoverOpen() || !self.accessibilityTrusted {
                     self.refreshStatuses()
                 }
             }
         }
+    }
+
+    private func isPopoverOpen() -> Bool {
+        uiGateLock.lock()
+        defer { uiGateLock.unlock() }
+        return _isPopoverVisible
     }
 
     public func stop() {

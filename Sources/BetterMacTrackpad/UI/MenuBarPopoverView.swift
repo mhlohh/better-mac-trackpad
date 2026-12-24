@@ -65,9 +65,8 @@ struct MenuBarPopoverView: View {
 
     private var headerSection: some View {
         HStack(spacing: 10) {
-            if let iconURL = Bundle.module.url(forResource: "AppIcon", withExtension: "png"),
-               let nsImage = NSImage(contentsOf: iconURL) {
-                Image(nsImage: nsImage)
+            if let iconImage = Self.loadAppLogo() {
+                Image(nsImage: iconImage)
                     .resizable()
                     .interpolation(.high)
                     .aspectRatio(contentMode: .fit)
@@ -294,5 +293,13 @@ struct MenuBarPopoverView: View {
         let bri = controller.brightnessStatus.isAvailable ? "Built-in OK" : (controller.brightnessStatus.reason ?? "N/A")
         let vol = controller.audioStatus.isControllable ? controller.audioStatus.name : "\(controller.audioStatus.name) (fixed)"
         return "Display: \(bri) · Audio: \(vol)"
+    }
+
+    private static func loadAppLogo() -> NSImage? {
+        if let url = Bundle.main.url(forResource: "AppIcon", withExtension: "png"),
+           let image = NSImage(contentsOf: url) {
+            return image
+        }
+        return NSApp.applicationIconImage
     }
 }
