@@ -135,6 +135,7 @@ public final class HUDWindowController {
     private let viewModel = HUDViewModel()
     private var panel: NSPanel?
     private var hideWorkItem: DispatchWorkItem?
+    private var fadeGeneration: UInt64 = 0
     private let visibleDuration: TimeInterval = 1.15
 
     public init() {}
@@ -149,15 +150,17 @@ public final class HUDWindowController {
         position(panel: hudPanel, for: kind)
 
         hideWorkItem?.cancel()
+        fadeGeneration &+= 1
+
+        // Snap immediately to full visibility (cancels any in-flight fade-out).
+        NSAnimationContext.beginGrouping()
+        NSAnimationContext.current.duration = 0.0
+        hudPanel.animator().alphaValue = 1.0
+        NSAnimationContext.endGrouping()
+        hudPanel.alphaValue = 1.0
 
         if !hudPanel.isVisible {
-            hudPanel.alphaValue = 0.0
             hudPanel.orderFrontRegardless()
-        }
-
-        NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.10
-            hudPanel.animator().alphaValue = 1.0
         }
 
         let work = DispatchWorkItem { [weak self] in
@@ -170,17 +173,21 @@ public final class HUDWindowController {
     public func hideImmediately() {
         hideWorkItem?.cancel()
         hideWorkItem = nil
+        fadeGeneration &+= 1
         panel?.orderOut(nil)
     }
 
     private func fadeOut() {
         guard let panel else { return }
+        let generation = fadeGeneration
         NSAnimationContext.runAnimationGroup({ ctx in
-            ctx.duration = 0.25
+            ctx.duration = 0.22
             panel.animator().alphaValue = 0.0
         }, completionHandler: { [weak self] in
             Task { @MainActor in
-                guard let self, let panel = self.panel, panel.alphaValue <= 0.01 else { return }
+                guard let self,
+                      self.fadeGeneration == generation,
+                      let panel = self.panel else { return }
                 panel.orderOut(nil)
             }
         })
