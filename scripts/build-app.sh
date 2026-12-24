@@ -102,4 +102,16 @@ if [[ "${CREATE_ZIP:-0}" == "1" ]]; then
     echo "Created release archive at ${ZIP_PATH}"
 fi
 
+if [[ "${CREATE_DMG:-0}" == "1" ]]; then
+    DMG_PATH="${DIST_DIR}/${APP_NAME}-${ARCH}.dmg"
+    DMG_STAGE="${DIST_DIR}/dmg-stage"
+    rm -rf "${DMG_STAGE}" "${DMG_PATH}"
+    mkdir -p "${DMG_STAGE}"
+    cp -R "${APP_BUNDLE}" "${DMG_STAGE}/${APP_NAME}.app"
+    ln -s /Applications "${DMG_STAGE}/Applications"
+    hdiutil create -volname "${APP_NAME}" -srcfolder "${DMG_STAGE}" -ov -format UDZO "${DMG_PATH}"
+    rm -rf "${DMG_STAGE}"
+    echo "Created DMG installer at ${DMG_PATH}"
+fi
+
 echo "Done: ${APP_BUNDLE}"

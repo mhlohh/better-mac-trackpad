@@ -3,9 +3,13 @@ name: Build macOS (Apple Silicon)
 on:
   push:
     branches: ["main"]
+    tags: ["v*"]
   pull_request:
     branches: ["main"]
   workflow_dispatch:
+
+permissions:
+  contents: write
 
 jobs:
   build-and-test:
@@ -22,9 +26,10 @@ jobs:
       - name: Run EdgeGestureCore unit tests
         run: swift test --enable-code-coverage
 
-      - name: Build and package BetterMacTrackpad.app (arm64)
+      - name: Build and package BetterMacTrackpad.app & DMG (arm64)
         env:
           CREATE_ZIP: "1"
+          CREATE_DMG: "1"
           BUILD_ARCH: "arm64"
         run: |
           chmod +x scripts/build-app.sh
@@ -35,9 +40,42 @@ jobs:
           codesign --verify --deep --strict dist/BetterMacTrackpad.app
           dist/BetterMacTrackpad.app/Contents/MacOS/BetterMacTrackpad --help
 
-      - name: Upload Apple Silicon app artifact
+      - name: Upload Apple Silicon DMG artifact
         uses: actions/upload-artifact@v4
         with:
-          name: BetterMacTrackpad-arm64
+          name: BetterMacTrackpad-arm64-dmg
+          path: dist/BetterMacTrackpad-arm64.dmg
+          if-no-files-found: error
+
+      - name: Upload Apple Silicon ZIP artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: BetterMacTrackpad-arm64-zip
           path: dist/BetterMacTrackpad-arm64.zip
           if-no-files-found: error
+
+      - name: Publish DMG to GitHub Releases
+        if: github.event_name == 'push'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/* ]]; then
+            TAG="${GITHUB_REF_NAME}"
+            TITLE="BetterMacTrackpad ${TAG}"
+          else
+            TAG="latest"
+            TITLE="BetterMacTrackpad (Latest Apple Silicon Build)"
+          fi
+
+          if gh release view "${TAG}" >/dev/null 2>&1; then
+            gh release upload "${TAG}" \
+              dist/BetterMacTrackpad-arm64.dmg \
+              dist/BetterMacTrackpad-arm64.zip \
+              --clobber
+          else
+            gh release create "${TAG}" \
+              dist/BetterMacTrackpad-arm64.dmg \
+              dist/BetterMacTrackpad-arm64.zip \
+              --title "${TITLE}" \
+              --notes "Apple Silicon (arm64) build of BetterMacTrackpad. Open the DMG, drag BetterMacTrackpad.app to Applications, and run \`xattr -cr /Applications/BetterMacTrackpad.app\` (or allow via System Settings → Privacy & Security → Open Anyway) on first launch."
+          fi
