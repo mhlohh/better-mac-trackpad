@@ -145,7 +145,7 @@ struct TrackpadVisualizerView: View {
             return Color(red: 0.32, green: 0.72, blue: 1.0)
         case .armed:
             return .white
-        case .idle, .cancelled:
+        case .sliding(.none), .idle, .cancelled:
             return .secondary
         }
     }
