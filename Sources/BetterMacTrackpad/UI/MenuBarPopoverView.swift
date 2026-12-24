@@ -61,13 +61,27 @@ struct MenuBarPopoverView: View {
 
     private var headerSection: some View {
         HStack(spacing: 10) {
-            Circle()
-                .fill(statusDotColor)
-                .frame(width: 8, height: 8)
+            if let iconURL = Bundle.module.url(forResource: "AppIcon", withExtension: "png"),
+               let nsImage = NSImage(contentsOf: iconURL) {
+                Image(nsImage: nsImage)
+                    .resizable()
+                    .interpolation(.high)
+                    .aspectRatio(contentMode: .fit)
+                    .frame(width: 28, height: 22)
+            } else {
+                Circle()
+                    .fill(statusDotColor)
+                    .frame(width: 8, height: 8)
+            }
 
             VStack(alignment: .leading, spacing: 1) {
-                Text("BetterMacTrackpad")
-                    .font(.system(size: 13, weight: .semibold))
+                HStack(spacing: 5) {
+                    Text("BetterMacTrackpad")
+                        .font(.system(size: 13, weight: .semibold))
+                    Circle()
+                        .fill(statusDotColor)
+                        .frame(width: 6, height: 6)
+                }
                 Text(headerSubtitle)
                     .font(.system(size: 10))
                     .foregroundStyle(.secondary)
