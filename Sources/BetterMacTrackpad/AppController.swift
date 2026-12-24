@@ -30,12 +30,11 @@ public final class AppController: ObservableObject {
 
     private var volumeDetents = HapticDetentTracker(stepCount: 32)
     private var brightnessDetents = HapticDetentTracker(stepCount: 32)
-    private var volumeAccumulator: Double = 0
-    private var brightnessAccumulator: Double = 0
     private var refreshTimer: Timer?
     private var isStarted = false
-
-    private static let quarterStep: Double = 1.0 / 64.0
+    private let uiGateLock = NSLock()
+    private var _isPopoverVisible = false
+    private var lastVisualizerUpdate: TimeInterval = 0
 
     public init() {
         let loaded = settingsStore.load()
@@ -52,15 +51,42 @@ public final class AppController: ObservableObject {
         self.launchAtLogin = launchAtLoginManager.isEnabled
 
         multitouchEngine.setFrameHandler { [weak self, weak engine] frame in
-            guard let engine else { return }
+            guard let self, let engine else { return }
             let events = engine.process(frame: frame)
-            let active = frame.touches.filter { $0.phase.isActiveContact }
 
+            let now = ProcessInfo.processInfo.systemUptime
+            self.uiGateLock.lock()
+            let popoverOpen = self._isPopoverVisible
+            let shouldUpdateVisualizer = popoverOpen && ((now - self.lastVisualizerUpdate) >= 0.033)
+            if shouldUpdateVisualizer {
+                self.lastVisualizerUpdate = now
+            }
+            self.uiGateLock.unlock()
+
+            // Avoid hopping to @MainActor at 125 Hz when there are no gesture events and the popover is closed.
+            guard !events.isEmpty || shouldUpdateVisualizer else {
+                return
+            }
+
+            let active = shouldUpdateVisualizer ? frame.touches.filter { $0.phase.isActiveContact } : []
             Task { @MainActor [weak self] in
                 guard let self else { return }
-                self.activeTouches = active
-                self.handleGestureEvents(events)
+                if shouldUpdateVisualizer {
+                    self.activeTouches = active
+                }
+                if !events.isEmpty {
+                    self.handleGestureEvents(events)
+                }
             }
+        }
+    }
+
+    public func setPopoverVisible(_ visible: Bool) {
+        uiGateLock.lock()
+        _isPopoverVisible = visible
+        uiGateLock.unlock()
+        if !visible && !activeTouches.isEmpty {
+            activeTouches = []
         }
     }
 

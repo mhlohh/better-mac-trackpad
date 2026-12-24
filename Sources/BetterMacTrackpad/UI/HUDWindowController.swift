@@ -107,18 +107,16 @@ private struct HUDContentView: View {
                 let exactFilled = (model.isMuted && model.kind == .volume) ? 0.0 : model.level * Double(segments)
                 ForEach(0..<segments, id: \.self) { index in
                     let fillFraction = min(max(exactFilled - Double(index), 0.0), 1.0)
-                    GeometryReader { geo in
-                        ZStack(alignment: .leading) {
-                            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                .fill(Color.white.opacity(0.28))
+                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                        .fill(Color.white.opacity(0.28))
+                        .overlay(alignment: .leading) {
                             if fillFraction > 0 {
                                 RoundedRectangle(cornerRadius: 2, style: .continuous)
                                     .fill(Color.white)
-                                    .frame(width: geo.size.width * fillFraction)
+                                    .scaleEffect(x: fillFraction, y: 1.0, anchor: .leading)
                             }
                         }
-                    }
-                    .frame(height: 5.5)
+                        .frame(height: 5.5)
                 }
             }
             .shadow(color: Color.black.opacity(0.22), radius: 1.5, y: 0.5)
@@ -136,31 +134,50 @@ public final class HUDWindowController {
     private var panel: NSPanel?
     private var hideWorkItem: DispatchWorkItem?
     private var fadeGeneration: UInt64 = 0
+    private var lastDisplayedKind: HUDKind?
+    private var lastUpdateTime: TimeInterval = 0
+    private var isFadingOut = false
     private let visibleDuration: TimeInterval = 1.15
 
     public init() {}
 
     public func show(kind: HUDKind, level: Double, isMuted: Bool = false) {
         let clamped = min(max(level, 0.0), 1.0)
+        let now = ProcessInfo.processInfo.systemUptime
+
+        // Throttle redundant SwiftUI re-renders to ~60 Hz unless kind/mute changed.
+        let kindChanged = (viewModel.kind != kind || viewModel.isMuted != isMuted)
+        if !kindChanged && (now - lastUpdateTime) < 0.016 && abs(clamped - viewModel.level) < 0.005 {
+            return
+        }
+        lastUpdateTime = now
+
         viewModel.kind = kind
         viewModel.level = clamped
         viewModel.isMuted = isMuted
 
         let hudPanel = ensurePanel()
-        position(panel: hudPanel, for: kind)
+        let needsShow = !hudPanel.isVisible || isFadingOut || lastDisplayedKind != kind
 
         hideWorkItem?.cancel()
-        fadeGeneration &+= 1
 
-        // Snap immediately to full visibility (cancels any in-flight fade-out).
-        NSAnimationContext.beginGrouping()
-        NSAnimationContext.current.duration = 0.0
-        hudPanel.animator().alphaValue = 1.0
-        NSAnimationContext.endGrouping()
-        hudPanel.alphaValue = 1.0
+        if needsShow {
+            fadeGeneration &+= 1
+            isFadingOut = false
+            lastDisplayedKind = kind
+            position(panel: hudPanel, for: kind)
 
-        if !hudPanel.isVisible {
-            hudPanel.orderFrontRegardless()
+            if hudPanel.alphaValue < 0.99 {
+                NSAnimationContext.beginGrouping()
+                NSAnimationContext.current.duration = 0.0
+                hudPanel.animator().alphaValue = 1.0
+                NSAnimationContext.endGrouping()
+                hudPanel.alphaValue = 1.0
+            }
+
+            if !hudPanel.isVisible {
+                hudPanel.orderFrontRegardless()
+            }
         }
 
         let work = DispatchWorkItem { [weak self] in
@@ -174,12 +191,15 @@ public final class HUDWindowController {
         hideWorkItem?.cancel()
         hideWorkItem = nil
         fadeGeneration &+= 1
+        isFadingOut = false
+        lastDisplayedKind = nil
         panel?.orderOut(nil)
     }
 
     private func fadeOut() {
         guard let panel else { return }
         let generation = fadeGeneration
+        isFadingOut = true
         NSAnimationContext.runAnimationGroup({ ctx in
             ctx.duration = 0.22
             panel.animator().alphaValue = 0.0
@@ -188,6 +208,8 @@ public final class HUDWindowController {
                 guard let self,
                       self.fadeGeneration == generation,
                       let panel = self.panel else { return }
+                self.isFadingOut = false
+                self.lastDisplayedKind = nil
                 panel.orderOut(nil)
             }
         })

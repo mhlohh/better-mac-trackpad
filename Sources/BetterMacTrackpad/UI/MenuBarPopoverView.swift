@@ -55,7 +55,11 @@ struct MenuBarPopoverView: View {
         .frame(width: 316)
         .modifier(ClearGlassPopoverModifier())
         .onAppear {
+            controller.setPopoverVisible(true)
             controller.refreshStatuses()
+        }
+        .onDisappear {
+            controller.setPopoverVisible(false)
         }
     }
 
