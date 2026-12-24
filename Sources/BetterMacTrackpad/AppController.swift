@@ -196,11 +196,9 @@ public final class AppController: ObservableObject {
             case .began(let zone):
                 switch zone {
                 case .right:
-                    volumeAccumulator = 0
                     audioStatus = volumeController.status()
                     volumeDetents.reset(initialValue: audioStatus.volume)
                 case .left:
-                    brightnessAccumulator = 0
                     brightnessStatus = brightnessController.status()
                     brightnessDetents.reset(initialValue: brightnessStatus.brightness)
                 case .none:
@@ -218,8 +216,6 @@ public final class AppController: ObservableObject {
                 }
 
             case .ended, .cancelled:
-                volumeAccumulator = 0
-                brightnessAccumulator = 0
                 cursorSuppressor.setCursorFrozen(false)
             }
         }
