@@ -245,6 +245,22 @@ public final class AppController: ObservableObject {
                 pendingBrightnessDelta = 0
                 cachedSlideBrightness = nil
                 cursorSuppressor.setCursorFrozen(false)
+
+            case .topRightDoubleTapped:
+                if let result = volumeController.toggleMute() {
+                    if isPopoverOpen() {
+                        audioStatus = AudioDeviceStatus(
+                            name: audioStatus.name,
+                            isControllable: true,
+                            volume: result.volume,
+                            isMuted: result.isMuted
+                        )
+                    }
+                    if settings.hudEnabled {
+                        hudController.show(kind: .volume, level: result.volume, isMuted: result.isMuted)
+                    }
+                    hapticsController.trigger(.bound, enabled: settings.hapticsEnabled)
+                }
             }
         }
     }

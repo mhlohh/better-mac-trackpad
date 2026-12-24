@@ -69,6 +69,16 @@ public final class VolumeController {
         return setVolume(clamped, on: deviceID)
     }
 
+    @discardableResult
+    public func toggleMute() -> (volume: Double, isMuted: Bool)? {
+        guard let deviceID = defaultOutputDeviceID() else { return nil }
+        let nextMuted = !readMute(on: deviceID)
+        setMute(nextMuted, on: deviceID)
+        let confirmedMuted = readMute(on: deviceID)
+        let vol = Double(readVolume(on: deviceID) ?? 0)
+        return (volume: vol, isMuted: confirmedMuted)
+    }
+
     private func defaultOutputDeviceID() -> AudioDeviceID? {
         var address = AudioObjectPropertyAddress(
             mSelector: kAudioHardwarePropertyDefaultOutputDevice,

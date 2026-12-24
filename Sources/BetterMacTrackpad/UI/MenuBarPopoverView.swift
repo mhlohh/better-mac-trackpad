@@ -169,12 +169,12 @@ struct MenuBarPopoverView: View {
                 )
             )
 
-            if !controller.accessibilityTrusted {
+            if controller.settings.suppressCursor && !controller.accessibilityTrusted {
                 HStack(spacing: 8) {
                     Image(systemName: "hand.raised.fill")
                         .font(.system(size: 11))
                         .foregroundStyle(.orange)
-                    Text("Accessibility needed for native HUD & cursor freeze.")
+                    Text("Accessibility needed to freeze cursor.")
                         .font(.system(size: 10))
                         .foregroundStyle(.secondary)
                     Spacer()
@@ -188,6 +188,14 @@ struct MenuBarPopoverView: View {
                 .background(Color.orange.opacity(0.10))
                 .clipShape(RoundedRectangle(cornerRadius: 7, style: .continuous))
             }
+
+            compactToggle(
+                "Double-tap top-right corner to mute",
+                isOn: Binding(
+                    get: { controller.settings.topRightCornerMuteEnabled },
+                    set: { value in controller.updateSettings { $0.topRightCornerMuteEnabled = value } }
+                )
+            )
 
             HStack(spacing: 14) {
                 compactToggle(

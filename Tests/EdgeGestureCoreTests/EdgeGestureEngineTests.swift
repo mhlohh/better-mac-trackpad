@@ -267,4 +267,28 @@ final class EdgeGestureEngineTests: XCTestCase {
         settings.normalize()
         XCTAssertEqual(settings.edgeWidthRatio, EdgeSettings.maxEdgeWidthRatio, accuracy: 1e-6)
     }
+
+    func testTopRightCornerDoubleTapEmitsMuteEvent() {
+        let engine = EdgeGestureEngine(settings: EdgeSettings(edgeWidthRatio: 0.12))
+
+        // First quick tap in top-right corner.
+        _ = engine.process(frame: frame([touch(x: 0.94, y: 0.90, phase: .makeTouch)], time: 1.00))
+        let firstLift = engine.process(frame: frame([], time: 1.08))
+        XCTAssertFalse(firstLift.contains(.topRightDoubleTapped))
+
+        // Second quick tap within doubleTapWindow.
+        _ = engine.process(frame: frame([touch(x: 0.95, y: 0.89, phase: .makeTouch)], time: 1.22))
+        let secondLift = engine.process(frame: frame([], time: 1.30))
+        XCTAssertTrue(secondLift.contains(.topRightDoubleTapped))
+    }
+
+    func testBottomRightDoubleTapDoesNotEmitMuteEvent() {
+        let engine = EdgeGestureEngine(settings: EdgeSettings(edgeWidthRatio: 0.12))
+
+        _ = engine.process(frame: frame([touch(x: 0.94, y: 0.25, phase: .makeTouch)], time: 1.00))
+        _ = engine.process(frame: frame([], time: 1.08))
+        _ = engine.process(frame: frame([touch(x: 0.94, y: 0.25, phase: .makeTouch)], time: 1.22))
+        let secondLift = engine.process(frame: frame([], time: 1.30))
+        XCTAssertFalse(secondLift.contains(.topRightDoubleTapped))
+    }
 }

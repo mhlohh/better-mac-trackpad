@@ -92,6 +92,7 @@ public struct EdgeSettings: Codable, Equatable, Sendable {
     public var suppressCursor: Bool
     public var hudEnabled: Bool
     public var hapticsEnabled: Bool
+    public var topRightCornerMuteEnabled: Bool
     public var activationDeadzone: Double
     public var verticalDominanceRatio: Double
     public var maxLateralDriftRatio: Double
@@ -107,6 +108,7 @@ public struct EdgeSettings: Codable, Equatable, Sendable {
         suppressCursor: Bool = true,
         hudEnabled: Bool = true,
         hapticsEnabled: Bool = true,
+        topRightCornerMuteEnabled: Bool = true,
         activationDeadzone: Double = 0.018,
         verticalDominanceRatio: Double = 1.35,
         maxLateralDriftRatio: Double = 0.08,
@@ -121,6 +123,7 @@ public struct EdgeSettings: Codable, Equatable, Sendable {
         self.suppressCursor = suppressCursor
         self.hudEnabled = hudEnabled
         self.hapticsEnabled = hapticsEnabled
+        self.topRightCornerMuteEnabled = topRightCornerMuteEnabled
         self.activationDeadzone = Self.clamp(activationDeadzone, min: 0.005, max: 0.08)
         self.verticalDominanceRatio = Self.clamp(verticalDominanceRatio, min: 1.0, max: 4.0)
         self.maxLateralDriftRatio = Self.clamp(maxLateralDriftRatio, min: 0.03, max: 0.25)
@@ -138,6 +141,7 @@ public struct EdgeSettings: Codable, Equatable, Sendable {
             suppressCursor: suppressCursor,
             hudEnabled: hudEnabled,
             hapticsEnabled: hapticsEnabled,
+            topRightCornerMuteEnabled: topRightCornerMuteEnabled,
             activationDeadzone: activationDeadzone,
             verticalDominanceRatio: verticalDominanceRatio,
             maxLateralDriftRatio: maxLateralDriftRatio,
@@ -181,6 +185,7 @@ public enum EdgeGestureEvent: Equatable, Sendable {
     case changed(zone: EdgeZone, delta: Double, rawDeltaY: Double)
     case ended(zone: EdgeZone)
     case cancelled(previousZone: EdgeZone)
+    case topRightDoubleTapped
 }
 
 /// Haptic cue emitted when crossing discrete slider ticks or reaching an endpoint.

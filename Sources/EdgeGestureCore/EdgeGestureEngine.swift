@@ -17,6 +17,15 @@ public final class EdgeGestureEngine: @unchecked Sendable {
     private var anchorX: Double = 0
     private var anchorY: Double = 0
     private var lastY: Double = 0
+    private var armedTimestamp: Double = 0
+    private var lastTopRightTapTime: Double?
+    private var lastTopRightTapX: Double = 0
+    private var lastTopRightTapY: Double = 0
+
+    private static let topRightCornerMinY: Double = 0.78
+    private static let tapMaxDuration: Double = 0.28
+    private static let doubleTapWindow: Double = 0.38
+    private static let doubleTapMaxDistance: Double = 0.09
 
     public init(settings: EdgeSettings = EdgeSettings()) {
         var normalized = settings
@@ -111,11 +120,13 @@ public final class EdgeGestureEngine: @unchecked Sendable {
             }
             guard active.count == 1, let contact = active.first else {
                 // Multi-finger touch started; wait until all contacts lift.
+                lastTopRightTapTime = nil
                 transitionLocked(to: .cancelled, events: &events)
                 return events
             }
             guard contact.size <= _settings.maxSingleTouchSize else {
                 // Likely palm/side-hand contact.
+                lastTopRightTapTime = nil
                 transitionLocked(to: .cancelled, events: &events)
                 return events
             }
@@ -123,6 +134,7 @@ public final class EdgeGestureEngine: @unchecked Sendable {
             let zone = Self.classifyZone(x: contact.x, edgeWidthRatio: _settings.edgeWidthRatio)
             guard zone.isEdge else {
                 // Touch began in the center; dragging into an edge must not trigger.
+                lastTopRightTapTime = nil
                 transitionLocked(to: .cancelled, events: &events)
                 return events
             }
@@ -131,12 +143,34 @@ public final class EdgeGestureEngine: @unchecked Sendable {
             anchorX = contact.x
             anchorY = contact.y
             lastY = contact.y
+            armedTimestamp = frame.timestamp
             transitionLocked(to: .armed(zone), events: &events)
 
         case .armed(let zone):
             if active.isEmpty {
+                let tapX = anchorX
+                let tapY = anchorY
+                let tapDuration = frame.timestamp - armedTimestamp
                 clearTrackingLocked()
                 transitionLocked(to: .idle, events: &events)
+
+                if zone == .right,
+                   _settings.topRightCornerMuteEnabled,
+                   tapY >= Self.topRightCornerMinY,
+                   tapDuration >= 0 && tapDuration <= Self.tapMaxDuration {
+                    if let prevTime = lastTopRightTapTime,
+                       (frame.timestamp - prevTime) <= Self.doubleTapWindow,
+                       hypot(tapX - lastTopRightTapX, tapY - lastTopRightTapY) <= Self.doubleTapMaxDistance {
+                        lastTopRightTapTime = nil
+                        events.append(.topRightDoubleTapped)
+                    } else {
+                        lastTopRightTapTime = frame.timestamp
+                        lastTopRightTapX = tapX
+                        lastTopRightTapY = tapY
+                    }
+                } else {
+                    lastTopRightTapTime = nil
+                }
                 return events
             }
 
