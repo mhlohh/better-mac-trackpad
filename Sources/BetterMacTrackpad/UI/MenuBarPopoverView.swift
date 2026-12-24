@@ -1,6 +1,23 @@
 import EdgeGestureCore
 import SwiftUI
 
+private struct ClearGlassPopoverModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            content
+                .glassEffect(.clear, in: RoundedRectangle(cornerRadius: 16, style: .continuous))
+        } else {
+            content
+                .background(.ultraThinMaterial)
+        }
+        #else
+        content
+            .background(.ultraThinMaterial)
+        #endif
+    }
+}
+
 struct MenuBarPopoverView: View {
     @ObservedObject var controller: AppController
 
@@ -36,6 +53,7 @@ struct MenuBarPopoverView: View {
         }
         .padding(14)
         .frame(width: 316)
+        .modifier(ClearGlassPopoverModifier())
         .onAppear {
             controller.refreshStatuses()
         }

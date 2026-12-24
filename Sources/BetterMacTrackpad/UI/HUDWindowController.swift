@@ -49,6 +49,48 @@ private struct VisualEffectBlur: NSViewRepresentable {
     }
 }
 
+private struct ClearGlassCapsuleModifier: ViewModifier {
+    func body(content: Content) -> some View {
+        #if compiler(>=6.2)
+        if #available(macOS 26.0, *) {
+            content
+                .glassEffect(.clear, in: .capsule)
+        } else {
+            fallbackGlass(content)
+        }
+        #else
+        fallbackGlass(content)
+        #endif
+    }
+
+    @ViewBuilder
+    private func fallbackGlass(_ content: Content) -> some View {
+        content
+            .background(
+                ZStack {
+                    VisualEffectBlur(material: .underWindowBackground, blendingMode: .behindWindow)
+                    Color.white.opacity(0.06)
+                }
+            )
+            .clipShape(Capsule())
+            .overlay(
+                Capsule()
+                    .strokeBorder(
+                        LinearGradient(
+                            colors: [
+                                Color.white.opacity(0.60),
+                                Color.white.opacity(0.14),
+                                Color.white.opacity(0.30)
+                            ],
+                            startPoint: .top,
+                            endPoint: .bottom
+                        ),
+                        lineWidth: 1.1
+                    )
+            )
+    }
+}
+
 private struct HUDContentView: View {
     @ObservedObject var model: HUDViewModel
     private let segments = 16
@@ -83,28 +125,7 @@ private struct HUDContentView: View {
         }
         .padding(.horizontal, 18)
         .frame(width: 280, height: 52)
-        .background(
-            ZStack {
-                VisualEffectBlur(material: .underWindowBackground, blendingMode: .behindWindow)
-                Color.white.opacity(0.06)
-            }
-        )
-        .clipShape(Capsule())
-        .overlay(
-            Capsule()
-                .strokeBorder(
-                    LinearGradient(
-                        colors: [
-                            Color.white.opacity(0.60),
-                            Color.white.opacity(0.14),
-                            Color.white.opacity(0.30)
-                        ],
-                        startPoint: .top,
-                        endPoint: .bottom
-                    ),
-                    lineWidth: 1.1
-                )
-        )
+        .modifier(ClearGlassCapsuleModifier())
     }
 }
 
