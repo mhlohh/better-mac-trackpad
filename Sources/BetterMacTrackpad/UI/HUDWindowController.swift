@@ -29,24 +29,6 @@ private final class HUDViewModel: ObservableObject {
             return "speaker.wave.3.fill"
         }
     }
-
-    var accentColor: Color {
-        switch kind {
-        case .brightness:
-            return Color(red: 1.0, green: 0.78, blue: 0.25)
-        case .volume:
-            return Color(red: 0.32, green: 0.72, blue: 1.0)
-        }
-    }
-
-    var title: String {
-        switch kind {
-        case .brightness:
-            return "Brightness"
-        case .volume:
-            return "Volume"
-        }
-    }
 }
 
 private struct VisualEffectBlur: NSViewRepresentable {
@@ -58,6 +40,7 @@ private struct VisualEffectBlur: NSViewRepresentable {
         view.material = material
         view.blendingMode = blendingMode
         view.state = .active
+        view.appearance = NSAppearance(named: .darkAqua)
         return view
     }
 
@@ -74,46 +57,53 @@ private struct HUDContentView: View {
     var body: some View {
         HStack(spacing: 12) {
             Image(systemName: model.symbolName)
-                .font(.system(size: 19, weight: .semibold))
-                .foregroundStyle(model.isMuted && model.kind == .volume ? .secondary : model.accentColor)
-                .frame(width: 26, height: 26)
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundStyle(model.isMuted && model.kind == .volume ? Color.white.opacity(0.55) : Color.white)
+                .frame(width: 22, height: 22)
 
-            VStack(alignment: .leading, spacing: 5) {
-                HStack {
-                    Text(model.title)
-                        .font(.system(size: 11, weight: .medium))
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    Text("\(Int((model.level * 100).rounded()))%")
-                        .font(.system(size: 11, weight: .semibold, design: .rounded).monospacedDigit())
-                        .foregroundStyle(.primary)
-                }
-
-                HStack(spacing: 3) {
-                    let filled = Int((model.level * Double(segments)).rounded())
-                    ForEach(0..<segments, id: \.self) { index in
-                        Capsule()
-                            .fill(index < filled ? model.accentColor : Color.primary.opacity(0.16))
-                            .frame(height: 6)
+            HStack(spacing: 2.5) {
+                let exactFilled = (model.isMuted && model.kind == .volume) ? 0.0 : model.level * Double(segments)
+                ForEach(0..<segments, id: \.self) { index in
+                    let fillFraction = min(max(exactFilled - Double(index), 0.0), 1.0)
+                    GeometryReader { geo in
+                        ZStack(alignment: .leading) {
+                            RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                                .fill(Color.white.opacity(0.24))
+                            if fillFraction > 0 {
+                                RoundedRectangle(cornerRadius: 1.5, style: .continuous)
+                                    .fill(Color.white)
+                                    .frame(width: geo.size.width * fillFraction)
+                            }
+                        }
                     }
+                    .frame(height: 4.5)
                 }
             }
         }
         .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        .frame(width: 248, height: 58)
+        .frame(width: 272, height: 42)
         .background(
-            VisualEffectBlur(material: .hudWindow, blendingMode: .withinWindow)
+            ZStack {
+                VisualEffectBlur(material: .hudWindow, blendingMode: .behindWindow)
+                Color.black.opacity(0.18)
+            }
         )
-        .clipShape(RoundedRectangle(cornerRadius: 16, style: .continuous))
+        .clipShape(Capsule())
         .overlay(
-            RoundedRectangle(cornerRadius: 16, style: .continuous)
-                .strokeBorder(Color.white.opacity(0.18), lineWidth: 1)
+            Capsule()
+                .strokeBorder(
+                    LinearGradient(
+                        colors: [Color.white.opacity(0.45), Color.white.opacity(0.14)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    ),
+                    lineWidth: 1
+                )
         )
     }
 }
 
-/// Non-activating, click-through translucent floating HUD panel matching macOS aesthetics.
+/// Non-activating, click-through top-center Liquid Glass pill HUD matching macOS's native HUD.
 @MainActor
 public final class HUDWindowController {
     private let viewModel = HUDViewModel()
@@ -140,7 +130,7 @@ public final class HUDWindowController {
         }
 
         NSAnimationContext.runAnimationGroup { ctx in
-            ctx.duration = 0.12
+            ctx.duration = 0.10
             hudPanel.animator().alphaValue = 1.0
         }
 
@@ -175,7 +165,7 @@ public final class HUDWindowController {
             return panel
         }
 
-        let size = NSSize(width: 248, height: 58)
+        let size = NSSize(width: 272, height: 42)
         let newPanel = NSPanel(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.borderless, .nonactivatingPanel],
@@ -220,7 +210,7 @@ public final class HUDWindowController {
         guard let screen = targetScreen else { return }
         let frame = screen.visibleFrame
         let x = frame.midX - (panel.frame.width / 2.0)
-        let y = frame.minY + 64.0
+        let y = frame.maxY - panel.frame.height - 10.0
         panel.setFrameOrigin(NSPoint(x: x.rounded(), y: y.rounded()))
     }
 }

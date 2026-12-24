@@ -200,32 +200,6 @@ public final class AppController: ObservableObject {
     }
 
     private func handleVolumeDelta(_ delta: Double) {
-        // Native macOS media key quarter-steps (triggers real macOS volume & MacBook's native HUD).
-        if accessibilityTrusted {
-            volumeAccumulator += delta
-            let steps = Int((volumeAccumulator / Self.quarterStep).rounded(.towardZero))
-            if steps != 0 {
-                volumeAccumulator -= Double(steps) * Self.quarterStep
-                if nativeMediaKeys.adjustVolume(steps: steps) {
-                    let current = volumeController.currentVolume() ?? audioStatus.volume
-                    let muted = volumeController.isMuted()
-                    audioStatus = AudioDeviceStatus(
-                        name: audioStatus.name,
-                        isControllable: true,
-                        volume: current,
-                        isMuted: muted
-                    )
-                    if let cue = volumeDetents.update(value: current) {
-                        hapticsController.trigger(cue, enabled: settings.hapticsEnabled)
-                    }
-                    return
-                }
-            } else {
-                return
-            }
-        }
-
-        // Without Accessibility, still adjust volume directly (macOS native HUD requires Accessibility).
         if let updated = volumeController.adjust(by: delta) {
             let muted = volumeController.isMuted()
             audioStatus = AudioDeviceStatus(
@@ -234,8 +208,8 @@ public final class AppController: ObservableObject {
                 volume: updated,
                 isMuted: muted
             )
-            if settings.hudEnabled && !accessibilityTrusted {
-                noticeMessage = "Grant Accessibility to show the native macOS HUD."
+            if settings.hudEnabled {
+                hudController.show(kind: .volume, level: updated, isMuted: muted)
             }
             if let cue = volumeDetents.update(value: updated) {
                 hapticsController.trigger(cue, enabled: settings.hapticsEnabled)
@@ -246,38 +220,14 @@ public final class AppController: ObservableObject {
     }
 
     private func handleBrightnessDelta(_ delta: Double) {
-        // Native macOS media key quarter-steps (triggers real macOS brightness & MacBook's native HUD).
-        if accessibilityTrusted {
-            brightnessAccumulator += delta
-            let steps = Int((brightnessAccumulator / Self.quarterStep).rounded(.towardZero))
-            if steps != 0 {
-                brightnessAccumulator -= Double(steps) * Self.quarterStep
-                if nativeMediaKeys.adjustBrightness(steps: steps) {
-                    let current = brightnessController.currentBrightness() ?? brightnessStatus.brightness
-                    brightnessStatus = DisplayBrightnessStatus(
-                        isAvailable: true,
-                        brightness: current,
-                        reason: nil
-                    )
-                    if let cue = brightnessDetents.update(value: current) {
-                        hapticsController.trigger(cue, enabled: settings.hapticsEnabled)
-                    }
-                    return
-                }
-            } else {
-                return
-            }
-        }
-
-        // Without Accessibility, still adjust brightness directly (macOS native HUD requires Accessibility).
         if let updated = brightnessController.adjust(by: delta) {
             brightnessStatus = DisplayBrightnessStatus(
                 isAvailable: true,
                 brightness: updated,
                 reason: nil
             )
-            if settings.hudEnabled && !accessibilityTrusted {
-                noticeMessage = "Grant Accessibility to show the native macOS HUD."
+            if settings.hudEnabled {
+                hudController.show(kind: .brightness, level: updated)
             }
             if let cue = brightnessDetents.update(value: updated) {
                 hapticsController.trigger(cue, enabled: settings.hapticsEnabled)
