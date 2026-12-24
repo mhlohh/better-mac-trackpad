@@ -99,27 +99,42 @@ private struct HUDContentView: View {
         HStack(spacing: 13) {
             Image(systemName: model.symbolName)
                 .font(.system(size: 18, weight: .semibold))
-                .foregroundStyle(model.isMuted && model.kind == .volume ? Color.white.opacity(0.6) : Color.white)
+                .foregroundStyle(Color.white)
                 .shadow(color: Color.black.opacity(0.28), radius: 2, y: 1)
                 .frame(width: 24, height: 24)
 
-            HStack(spacing: 3) {
-                let exactFilled = (model.isMuted && model.kind == .volume) ? 0.0 : model.level * Double(segments)
-                ForEach(0..<segments, id: \.self) { index in
-                    let fillFraction = min(max(exactFilled - Double(index), 0.0), 1.0)
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .fill(Color.white.opacity(0.28))
-                        .overlay(alignment: .leading) {
-                            if fillFraction > 0 {
-                                RoundedRectangle(cornerRadius: 2, style: .continuous)
-                                    .fill(Color.white)
-                                    .scaleEffect(x: fillFraction, y: 1.0, anchor: .leading)
-                            }
-                        }
-                        .frame(height: 5.5)
+            if model.kind == .volume && model.isMuted {
+                Text("Muted")
+                    .font(.system(size: 13, weight: .semibold))
+                    .foregroundStyle(Color.white)
+                    .shadow(color: Color.black.opacity(0.25), radius: 1.5, y: 0.5)
+
+                HStack(spacing: 3) {
+                    ForEach(0..<segments, id: \.self) { _ in
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(Color.white.opacity(0.20))
+                            .frame(height: 5.5)
+                    }
                 }
+            } else {
+                HStack(spacing: 3) {
+                    let exactFilled = model.level * Double(segments)
+                    ForEach(0..<segments, id: \.self) { index in
+                        let fillFraction = min(max(exactFilled - Double(index), 0.0), 1.0)
+                        RoundedRectangle(cornerRadius: 2, style: .continuous)
+                            .fill(Color.white.opacity(0.28))
+                            .overlay(alignment: .leading) {
+                                if fillFraction > 0 {
+                                    RoundedRectangle(cornerRadius: 2, style: .continuous)
+                                        .fill(Color.white)
+                                        .scaleEffect(x: fillFraction, y: 1.0, anchor: .leading)
+                                }
+                            }
+                            .frame(height: 5.5)
+                    }
+                }
+                .shadow(color: Color.black.opacity(0.22), radius: 1.5, y: 0.5)
             }
-            .shadow(color: Color.black.opacity(0.22), radius: 1.5, y: 0.5)
         }
         .padding(.horizontal, 18)
         .frame(width: 280, height: 52)

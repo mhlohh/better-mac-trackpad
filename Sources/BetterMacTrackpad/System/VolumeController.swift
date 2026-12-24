@@ -69,14 +69,30 @@ public final class VolumeController {
         return setVolume(clamped, on: deviceID)
     }
 
+    private var savedPreMuteVolume: Float32 = 0.25
+
     @discardableResult
     public func toggleMute() -> (volume: Double, isMuted: Bool)? {
         guard let deviceID = defaultOutputDeviceID() else { return nil }
-        let nextMuted = !readMute(on: deviceID)
-        setMute(nextMuted, on: deviceID)
-        let confirmedMuted = readMute(on: deviceID)
-        let vol = Double(readVolume(on: deviceID) ?? 0)
-        return (volume: vol, isMuted: confirmedMuted)
+        if hasMuteProperty(on: deviceID) {
+            let nextMuted = !readMute(on: deviceID)
+            setMute(nextMuted, on: deviceID)
+            let confirmedMuted = readMute(on: deviceID)
+            let vol = Double(readVolume(on: deviceID) ?? 0)
+            return (volume: vol, isMuted: confirmedMuted)
+        }
+
+        // Software mute fallback for devices without kAudioDevicePropertyMute.
+        guard let current = readVolume(on: deviceID) else { return nil }
+        if current > 0.001 {
+            savedPreMuteVolume = current
+            _ = setVolume(0.0, on: deviceID)
+            return (volume: 0.0, isMuted: true)
+        } else {
+            let restore = max(savedPreMuteVolume, 0.15)
+            _ = setVolume(restore, on: deviceID)
+            return (volume: Double(restore), isMuted: false)
+        }
     }
 
     private func defaultOutputDeviceID() -> AudioDeviceID? {
@@ -132,6 +148,15 @@ public final class VolumeController {
         let size = UInt32(MemoryLayout<Float32>.size)
         let status = AudioObjectSetPropertyData(deviceID, &address, 0, nil, size, &value)
         return status == noErr
+    }
+
+    private func hasMuteProperty(on deviceID: AudioDeviceID) -> Bool {
+        var address = AudioObjectPropertyAddress(
+            mSelector: kAudioDevicePropertyMute,
+            mScope: kAudioDevicePropertyScopeOutput,
+            mElement: kAudioObjectPropertyElementMain
+        )
+        return AudioObjectHasProperty(deviceID, &address)
     }
 
     private func readMute(on deviceID: AudioDeviceID) -> Bool {
